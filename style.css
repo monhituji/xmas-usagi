@@ -1,0 +1,339 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #eaf4f4;
+  color: #3a3f47;
+}
+
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  cursor: grab;
+}
+
+#canvas-container:active {
+  cursor: grabbing;
+}
+
+/* Loading */
+#loading-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(244, 248, 247, 0.88);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  transition: opacity 0.4s ease;
+}
+
+#loading-overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loading-card {
+  background: rgba(255, 255, 255, 0.92);
+  padding: 24px 36px;
+  border-radius: 20px;
+  box-shadow: 0 12px 32px rgba(60, 82, 92, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid #dce9e7;
+  border-top-color: #e07a5f;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.loading-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #5b6670;
+}
+
+/* Top-left HUD */
+.hud-top-left {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 253, 248, 0.86);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 6px 20px rgba(72, 85, 92, 0.10);
+  padding: 8px 14px;
+  border-radius: 999px;
+}
+
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #81b29a;
+  box-shadow: 0 0 0 3px rgba(129, 178, 154, 0.25);
+  transition: background 0.15s ease;
+}
+
+.status-label {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #3d405b;
+}
+
+.status-sub {
+  font-size: 11px;
+  color: #7c8492;
+  background: rgba(61, 64, 91, 0.06);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.metrics-row {
+  display: flex;
+  gap: 6px;
+}
+
+.metric-chip {
+  font-size: 11px;
+  font-weight: 600;
+  color: #55606e;
+  background: rgba(255, 253, 248, 0.78);
+  backdrop-filter: blur(8px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(72, 85, 92, 0.07);
+}
+
+/* Bottom-left Controls */
+.hud-bottom-left {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.controls-card {
+  background: rgba(255, 253, 248, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 16px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 24px rgba(72, 85, 92, 0.10);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #4f5866;
+}
+
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ctrl-row span {
+  margin-left: 4px;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  text-align: center;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: inherit;
+  color: #3d405b;
+  background: #ffffff;
+  border: 1px solid #d9d6cc;
+  border-bottom-width: 2px;
+  border-radius: 6px;
+}
+
+/* Top-right Buttons & Tuning Panel */
+.hud-top-right {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 20;
+}
+
+.top-buttons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pill-btn {
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 253, 248, 0.86);
+  backdrop-filter: blur(10px);
+  color: #3d405b;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(72, 85, 92, 0.10);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.pill-btn:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+.pill-btn:active {
+  transform: translateY(0);
+}
+
+.pill-btn.accent {
+  background: #e07a5f;
+  color: #fff;
+  border-color: #e07a5f;
+}
+
+.pill-btn.accent:hover {
+  background: #d36a4e;
+}
+
+.pill-btn.active {
+  background: #3d405b;
+  color: #fff;
+  border-color: #3d405b;
+}
+
+.panel-divider {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(61, 64, 91, 0.09);
+  font-size: 11px;
+  font-weight: 800;
+  color: #6b7280;
+  letter-spacing: 0.04em;
+}
+
+canvas.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.tuning-panel {
+  width: 268px;
+  background: rgba(255, 253, 248, 0.92);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(61, 64, 91, 0.14);
+  overflow: hidden;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.tuning-panel.collapsed {
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  display: none;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #3d405b;
+  border-bottom: 1px solid rgba(61, 64, 91, 0.07);
+}
+
+.tiny-btn {
+  border: none;
+  background: rgba(61, 64, 91, 0.08);
+  color: #3d405b;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.tiny-btn:hover {
+  background: rgba(61, 64, 91, 0.15);
+}
+
+.panel-body {
+  padding: 10px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.slider-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.slider-group label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #4f5866;
+}
+
+.slider-group label span {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #e07a5f;
+  font-weight: 700;
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: #e07a5f;
+  cursor: pointer;
+  height: 5px;
+}

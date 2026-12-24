@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feel Prototype — 3D Character Movement Playground</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <div class="loading-text">モデルを読み込み中...</div>
+    </div>
+  </div>
+
+  <!-- Top-left Status Badge -->
+  <div class="hud-top-left">
+    <div class="status-pill">
+      <span class="status-dot" id="state-dot"></span>
+      <span class="status-label" id="state-label">IDLE 1</span>
+      <span class="status-sub" id="clip-label">animation.idle1</span>
+    </div>
+    <div class="metrics-row">
+      <span class="metric-chip" id="speed-chip">Speed: 0.0</span>
+      <span class="metric-chip" id="jump-chip">Jump: 0/3</span>
+      <span class="metric-chip" id="ground-chip">Ground</span>
+    </div>
+  </div>
+
+  <!-- Bottom-left Controls Guide -->
+  <div class="hud-bottom-left">
+    <div class="controls-card">
+      <div class="ctrl-row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>歩く → そのまま続けるとスキップ</span></div>
+      <div class="ctrl-row"><kbd>同方向×2</kbd> / <kbd>Shift</kbd><span>走り（逆入力で急ブレーキ＋砂埃）</span></div>
+      <div class="ctrl-row"><kbd>Space</kbd><span>ジャンプ（連続で3段ジャンプ）</span></div>
+      <div class="ctrl-row"><kbd>X</kbd><span>前転（ローリング）</span></div>
+      <div class="ctrl-row"><kbd>ドラッグ</kbd> / <kbd>スクロール</kbd><span>カメラ回転・ズーム</span></div>
+    </div>
+  </div>
+
+  <!-- Top-right Collapsible Tuning Panel -->
+  <div class="hud-top-right">
+    <div class="top-buttons">
+      <button id="btn-pixel-mode" class="pill-btn active" title="3Dドット絵ポストプロセスON/OFF">👾 ドット絵: ON</button>
+      <button id="btn-proj-mode" class="pill-btn" title="透視投影 / 平行投影（オルソ）切替">📐 透視投影</button>
+      <button id="btn-camera-mode" class="pill-btn" title="カメラモード切替">📷 追従カメラ</button>
+      <button id="btn-shading-mode" class="pill-btn" title="質感切替">🎨 シェードレス</button>
+      <button id="btn-reset-pos" class="pill-btn" title="中央へ戻る">↺ 中央へ</button>
+      <button id="btn-toggle-panel" class="pill-btn accent" style="display: none;">⚙ 手触り調整</button>
+    </div>
+
+    <div id="tuning-panel" class="tuning-panel collapsed" style="display: none;">
+      <div class="panel-header">
+        <span>手触りチューニング</span>
+        <button id="btn-reset-params" class="tiny-btn">初期値</button>
+      </div>
+      <div class="panel-body">
+        <div class="slider-group">
+          <label>歩き速度 <span id="val-walkSpeed">2.0</span></label>
+          <input type="range" id="param-walkSpeed" min="1" max="10" step="0.2" value="2.0" />
+        </div>
+        <div class="slider-group">
+          <label>スキップ速度 <span id="val-skipSpeed">4.0</span></label>
+          <input type="range" id="param-skipSpeed" min="2" max="13" step="0.2" value="4.0" />
+        </div>
+        <div class="slider-group">
+          <label>走り速度 <span id="val-runSpeed">8.0</span></label>
+          <input type="range" id="param-runSpeed" min="4" max="18" step="0.2" value="8.0" />
+        </div>
+        <div class="slider-group">
+          <label>スキップ移行秒数 <span id="val-skipDelay">1.6</span>s</label>
+          <input type="range" id="param-skipDelay" min="0.5" max="4.0" step="0.1" value="1.6" />
+        </div>
+        <div class="slider-group">
+          <label>慣性（滑りやすさ） <span id="val-inertia">0.20</span></label>
+          <input type="range" id="param-inertia" min="0.05" max="0.9" step="0.05" value="0.2" />
+        </div>
+        <div class="slider-group">
+          <label>体の傾き・バンク <span id="val-leanAmount">1.0</span></label>
+          <input type="range" id="param-leanAmount" min="0" max="2.0" step="0.1" value="1.0" />
+        </div>
+        <div class="slider-group">
+          <label>ジャンプ力 <span id="val-jumpForce">9.2</span></label>
+          <input type="range" id="param-jumpForce" min="5" max="15" step="0.2" value="9.2" />
+        </div>
+        <div class="slider-group">
+          <label>重力 <span id="val-gravity">24.0</span></label>
+          <input type="range" id="param-gravity" min="12" max="40" step="0.5" value="24.0" />
+        </div>
+        <div class="slider-group">
+          <label>モーション補間 <span id="val-blendTime">0.14</span>s</label>
+          <input type="range" id="param-blendTime" min="0.03" max="0.35" step="0.01" value="0.14" />
+        </div>
+        <div class="slider-group">
+          <label>アイドル2移行秒数 <span id="val-idle2Delay">5.0</span>s</label>
+          <input type="range" id="param-idle2Delay" min="2.0" max="12.0" step="0.5" value="5.0" />
+        </div>
+
+        <div class="panel-divider">ドット絵モード設定</div>
+        <div class="slider-group">
+          <label>ドット解像度（短辺） <span id="val-pixelHeight">300</span>px</label>
+          <input type="range" id="param-pixelHeight" min="160" max="480" step="20" value="300" />
+        </div>
+        <div class="slider-group">
+          <label>輪郭線の濃さ <span id="val-outlineStrength">0.65</span></label>
+          <input type="range" id="param-outlineStrength" min="0" max="1.0" step="0.05" value="0.65" />
+        </div>
+        <div class="slider-group">
+          <label>ディザ＆減色 <span id="val-ditherStrength">0.35</span></label>
+          <input type="range" id="param-ditherStrength" min="0" max="1.0" step="0.05" value="0.35" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js?v=20261224b"></script>
+</body>
+</html>
