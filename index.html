@@ -36,17 +36,35 @@
       <span class="metric-chip" id="speed-chip">Speed: 0.0</span>
       <span class="metric-chip" id="jump-chip">Jump: 0/3</span>
       <span class="metric-chip" id="ground-chip">Ground</span>
+      <span class="metric-chip carrot-chip" id="carrot-chip">🥕 0/5</span>
     </div>
   </div>
 
-  <!-- Bottom-left Controls Guide -->
+  <!-- Bottom-left Interactive Controls Guide (Multi-touch enabled!) -->
   <div class="hud-bottom-left">
     <div class="controls-card">
-      <div class="ctrl-row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>歩く → そのまま続けるとスキップ</span></div>
-      <div class="ctrl-row"><kbd>同方向×2</kbd> / <kbd>Shift</kbd><span>走り（逆入力で急ブレーキ＋砂埃）</span></div>
-      <div class="ctrl-row"><kbd>Space</kbd><span>ジャンプ（連続で3段ジャンプ）</span></div>
-      <div class="ctrl-row"><kbd>X</kbd><span>前転（ローリング）</span></div>
-      <div class="ctrl-row"><kbd>ドラッグ</kbd> / <kbd>スクロール</kbd><span>カメラ回転・ズーム</span></div>
+      <div class="ctrl-row ctrl-wasd-row">
+        <div class="wasd-grid">
+          <button type="button" class="kbd-btn wasd-w" data-key="KeyW">W</button>
+          <button type="button" class="kbd-btn wasd-a" data-key="KeyA">A</button>
+          <button type="button" class="kbd-btn wasd-s" data-key="KeyS">S</button>
+          <button type="button" class="kbd-btn wasd-d" data-key="KeyD">D</button>
+        </div>
+        <span>歩く → 続けるとスキップ（ディスク待機時はA/Dで向き調整）</span>
+      </div>
+      <div class="ctrl-row">
+        <button type="button" class="kbd-btn" data-toggle-shift="true">Shift</button>
+        <span>走り（逆入力でブレーキ）</span>
+      </div>
+      <div class="ctrl-row">
+        <button type="button" class="kbd-btn kbd-wide" data-key="Space">Space</button>
+        <span>ジャンプ（3段）／ディスクを投げる</span>
+      </div>
+      <div class="ctrl-row">
+        <button type="button" class="kbd-btn" data-key="KeyX">X</button>
+        <span>前転（ローリング）／ディスク待機キャンセル</span>
+      </div>
+      <div class="ctrl-row ctrl-hint-row"><kbd>ドラッグ</kbd> / <kbd>スクロール</kbd><span>カメラ回転・ズーム</span></div>
     </div>
   </div>
 
@@ -125,6 +143,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261224b"></script>
+  <script type="module" src="./src/main.js?v=20261227c"></script>
 </body>
 </html>

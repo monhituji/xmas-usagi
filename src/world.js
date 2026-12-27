@@ -516,6 +516,28 @@ export class PlaygroundWorld {
     archGroup.position.set(4.5, 0, 12.5);
     archGroup.rotation.y = -0.35;
     this.scene.add(archGroup);
+
+    // Expose arch geometry & pillar colliders for flying disc gate & bounce detection
+    const archCenter = new THREE.Vector3(4.5, 0, 12.5);
+    const archRotY = -0.35;
+    const rightVec = new THREE.Vector3(Math.cos(archRotY), 0, -Math.sin(archRotY));
+    const normalVec = new THREE.Vector3(Math.sin(archRotY), 0, Math.cos(archRotY));
+    const leftPillarPos = archCenter.clone().addScaledVector(rightVec, -2.3);
+    const rightPillarPos = archCenter.clone().addScaledVector(rightVec, 2.3);
+
+    this.archInfo = {
+      center: archCenter,
+      rotY: archRotY,
+      right: rightVec,
+      normal: normalVec,
+      halfWidth: 2.15,
+      minY: 0.15,
+      maxY: 3.75,
+      pillars: [
+        { x: leftPillarPos.x, z: leftPillarPos.z, radius: 0.34, minY: 0, maxY: 2.1 },
+        { x: rightPillarPos.x, z: rightPillarPos.z, radius: 0.34, minY: 0, maxY: 2.1 },
+      ],
+    };
   }
 
   /**

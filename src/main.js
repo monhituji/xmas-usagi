@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { PlaygroundWorld } from './world.js?v=20261224b';
-import { DustParticleSystem, SnowParticleSystem } from './particles.js?v=20261224b';
-import { CharacterController, DEFAULT_PARAMS } from './character.js?v=20261224b';
-import { PixelArtPipeline } from './pixel.js?v=20261224b';
+import { PlaygroundWorld } from './world.js?v=20261227a';
+import { DustParticleSystem, SnowParticleSystem } from './particles.js?v=20261227a';
+import { CharacterController, DEFAULT_PARAMS } from './character.js?v=20261227b';
+import { PixelArtPipeline } from './pixel.js?v=20261227c';
+import { PropsManager } from './props.js?v=20261227c';
 
 // --- Scene & Renderer ---
 const container = document.getElementById('canvas-container');
@@ -65,6 +66,7 @@ scene.add(fillLight);
 const world = new PlaygroundWorld(scene);
 const dust = new DustParticleSystem(scene);
 const snow = new SnowParticleSystem(scene);
+const props = new PropsManager(scene, world, dust);
 const character = new CharacterController(scene, world, dust, DEFAULT_PARAMS);
 const pixelPipeline = new PixelArtPipeline(renderer, {
   enabled: true,
@@ -166,6 +168,71 @@ const clipLabel = document.getElementById('clip-label');
 const speedChip = document.getElementById('speed-chip');
 const jumpChip = document.getElementById('jump-chip');
 const groundChip = document.getElementById('ground-chip');
+const carrotChip = document.getElementById('carrot-chip');
+
+// --- Multi-touch Interactive Controls Wiring ---
+const kbdButtons = Array.from(document.querySelectorAll('.kbd-btn[data-key]'));
+const shiftToggleBtn = document.querySelector('.kbd-btn[data-toggle-shift]');
+const activePointers = new Map(); // pointerId -> { code, btn }
+
+function syncKbdHighlights() {
+  for (const btn of kbdButtons) {
+    const code = btn.dataset.key;
+    const isDown = character.keys.has(code);
+    btn.classList.toggle('pressed', isDown);
+  }
+  if (shiftToggleBtn) {
+    const shiftActive =
+      character.touchShiftToggle ||
+      character.keys.has('ShiftLeft') ||
+      character.keys.has('ShiftRight');
+    shiftToggleBtn.classList.toggle('toggled', shiftActive);
+  }
+}
+
+character.onKeyStateChange = syncKbdHighlights;
+
+for (const btn of kbdButtons) {
+  const code = btn.dataset.key;
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (btn.setPointerCapture) {
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    activePointers.set(e.pointerId, { code, btn });
+    character.pressVirtualKey(code);
+  });
+
+  const releasePointer = (e) => {
+    const entry = activePointers.get(e.pointerId);
+    if (!entry) return;
+    activePointers.delete(e.pointerId);
+    // Only release if no other finger is holding the same key
+    let stillHeld = false;
+    for (const v of activePointers.values()) {
+      if (v.code === entry.code) {
+        stillHeld = true;
+        break;
+      }
+    }
+    if (!stillHeld) {
+      character.releaseVirtualKey(entry.code);
+    }
+  };
+
+  btn.addEventListener('pointerup', releasePointer);
+  btn.addEventListener('pointercancel', releasePointer);
+  btn.addEventListener('lostpointercapture', releasePointer);
+}
+
+if (shiftToggleBtn) {
+  shiftToggleBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    character.toggleTouchShift();
+  });
+}
 
 const btnPixelMode = document.getElementById('btn-pixel-mode');
 const btnProjMode = document.getElementById('btn-proj-mode');
@@ -302,6 +369,7 @@ async function init() {
     await Promise.all([
       character.load(),
       world.loadChristmasProps(),
+      props.load(),
     ]);
     document.getElementById('loading-overlay').classList.add('hidden');
     animate();
@@ -319,6 +387,7 @@ function animate() {
 
   const activeYaw = cameraMode === 'fixed' ? 0 : camYaw;
   character.update(dt, activeYaw);
+  props.update(dt, elapsed, character);
   world.update(dt, elapsed);
   dust.update(dt);
   snow.update(dt, elapsed);
@@ -326,12 +395,16 @@ function animate() {
 
   // Update HUD
   const hud = character.getHudInfo();
+  const propHud = props.getHudInfo();
   stateDot.style.background = hud.color;
   stateLabel.textContent = hud.label;
   clipLabel.textContent = hud.clip;
   speedChip.textContent = `Speed: ${hud.speed.toFixed(1)}`;
   jumpChip.textContent = `Jump: ${hud.jumpStage}/3`;
   groundChip.textContent = hud.onGround ? 'Ground' : 'Air';
+  if (carrotChip) {
+    carrotChip.textContent = `🥕 ${propHud.carrotsCollected}/${propHud.totalCarrots}`;
+  }
 
   pixelPipeline.render(scene, activeCamera);
 }

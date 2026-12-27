@@ -238,6 +238,14 @@ export class PixelArtPipeline {
 
     // 2. Render scene normals at low resolution (for crisp step/corner lines)
     if (this.outlineStrength > 0.001) {
+      const hiddenForNormals = [];
+      scene.traverse((obj) => {
+        if (obj.visible && (obj.isSprite || obj.userData?.skipNormalPass)) {
+          obj.visible = false;
+          hiddenForNormals.push(obj);
+        }
+      });
+
       const prevBg = scene.background;
       const prevOverride = scene.overrideMaterial;
       scene.background = null;
@@ -248,6 +256,10 @@ export class PixelArtPipeline {
       this.renderer.render(scene, camera);
       scene.overrideMaterial = prevOverride;
       scene.background = prevBg;
+
+      for (const obj of hiddenForNormals) {
+        obj.visible = true;
+      }
     }
 
     // 3. Blit to full-screen with nearest pixel snapping, outlines, and Bayer dither
