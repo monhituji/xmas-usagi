@@ -72,6 +72,11 @@ export class PopupBillboardManager {
         fillBottom: '#34d399',
         strokeColor: '#134e4a',
       }),
+      flamethrow: createPopupSpriteTexture('FLAME THROW!', {
+        fillTop: '#fff9c4',
+        fillBottom: '#ff3d00',
+        strokeColor: '#4e0d04',
+      }),
     };
   }
 
@@ -144,16 +149,19 @@ export class PopupBillboardManager {
  *   passes through the arch for "Nice Throw!", bounces off solid obstacles, and respawns!
  */
 export class PropsManager {
-  constructor(scene, world, dust) {
+  constructor(scene, world, dust, flame = null) {
     this.scene = scene;
     this.world = world;
     this.dust = dust;
+    this.flame = flame;
     this.popups = new PopupBillboardManager(scene);
 
     this.templates = {};
     this.carrots = [];
     this.carrotsCollected = 0;
     this.totalCarrots = 5;
+    this.discPowerupClaimed = false;
+    this.totalPowerups = 6;
 
     // Flying disc state
     this.disc = null;
@@ -172,6 +180,18 @@ export class PropsManager {
     this.aimGuide = null;
     this.discSpawnRing = null;
 
+    // 1/256 "Red Hadouken" flaming disc Easter egg! (?flame=1 forces 100% for testing)
+    this.flameDiscChance = 1 / 256;
+    this.forceFlameDisc =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('flame') === '1';
+    this.discIsFlaming = false;
+    this.discMeshes = [];
+    this.discFlameAura = null;
+    this.discFlameOuter = null;
+    this.discFlameCore = null;
+    this.discFlameTrailAccum = 0;
+
     // Reusable vectors
     this._tmpA = new THREE.Vector3();
     this._tmpB = new THREE.Vector3();
@@ -179,7 +199,7 @@ export class PropsManager {
 
   async load() {
     const loader = new GLTFLoader();
-    const gltf = await loader.loadAsync('./assets/props_obj.glb');
+    const gltf = await loader.loadAsync('./assets/props_obj_newyear.glb');
 
     gltf.scene.traverse((obj) => {
       if (obj.isMesh) {
@@ -242,8 +262,8 @@ export class PropsManager {
       { x: -2.8, y: 0, z: 4.5 },        // South-West open plaza (easy 1st carrot!)
       { x: 6.2, y: 0, z: -2.2 },        // East plaza near terrace
       { x: -7.8, y: 0, z: 2.8 },        // West plaza near stepping pads
-      { x: 1.5, y: 1.1, z: -10.5 },     // 1st North challenge pedestal
-      { x: 12.6, y: 1.15, z: -2.0 },    // 2nd East terrace step
+      { x: 1.8, y: 1.1, z: -10.5 },     // 1st North mochi pedestal
+      { x: 12.6, y: 1.15, z: -2.0 },    // 2nd East mochi terrace step
     ];
 
     this.totalCarrots = spots.length;
@@ -293,6 +313,44 @@ export class PropsManager {
     if (!mesh) return;
 
     this.disc = mesh;
+    this.discMeshes = [];
+    this.disc.traverse((o) => {
+      if (o.isMesh) {
+        // Clone material so flame tinting only affects the flying disc
+        o.material = o.material.clone();
+        this.discMeshes.push(o);
+      }
+    });
+
+    // Blazing multi-layer flame aura attached to the disc (hidden unless 1/256 triggers!)
+    this.discFlameAura = new THREE.Group();
+    const outerGeo = new THREE.OctahedronGeometry(1.75, 1);
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: 0xff4500,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    this.discFlameOuter = new THREE.Mesh(outerGeo, outerMat);
+    this.discFlameOuter.scale.set(1.25, 0.55, 1.25);
+    this.discFlameOuter.userData.skipNormalPass = true;
+
+    const coreGeo = new THREE.OctahedronGeometry(1.25, 0);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xffea00,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    });
+    this.discFlameCore = new THREE.Mesh(coreGeo, coreMat);
+    this.discFlameCore.scale.set(1.15, 0.48, 1.15);
+    this.discFlameCore.userData.skipNormalPass = true;
+
+    this.discFlameAura.add(this.discFlameOuter, this.discFlameCore);
+    this.discFlameAura.position.y = 0.25;
+    this.discFlameAura.visible = false;
+    this.disc.add(this.discFlameAura);
+
     this.discPos.copy(this.discSpawnPos);
     this.disc.position.copy(this.discPos);
     this.scene.add(this.disc);
@@ -331,9 +389,13 @@ export class PropsManager {
     this.scene.add(this.aimGuide);
   }
 
+  getPowerupCount() {
+    return this.carrotsCollected + (this.discPowerupClaimed ? 1 : 0);
+  }
+
   getJumpBoostMultiplier() {
-    // +10% jump force per collected carrot (up to +50% for 5 carrots!)
-    return 1.0 + this.carrotsCollected * 0.10;
+    // +10% jump force per power-up (5 carrots + 1 disc throw = up to +60% at 6/6!)
+    return 1.0 + this.getPowerupCount() * 0.10;
   }
 
   update(dt, elapsed, character) {
@@ -498,24 +560,41 @@ export class PropsManager {
       this.discPrevPos.copy(this.discPos);
       this.discPos.addScaledVector(this.discVel, dt);
       this.disc.position.copy(this.discPos);
-      this.disc.rotation.y += dt * 18.0;
+      this.disc.rotation.y += dt * (this.discIsFlaming ? 26.0 : 18.0);
       this.disc.rotation.x = 0;
       this.disc.rotation.z = 0;
+
+      if (this.discIsFlaming) {
+        this._updateFlameVisuals(dt, elapsed, true);
+      }
 
       // 1. Check Arch Gate Pass!
       if (!this.discPassedArch && this._checkArchPass(this.discPrevPos, this.discPos)) {
         this.discPassedArch = true;
         const archCenter = this.world.archInfo.center;
-        this.popups.spawn(
-          'nicethrow',
-          new THREE.Vector3(archCenter.x, 3.6, archCenter.z)
-        );
-        this.dust.emitRingBurst(
-          new THREE.Vector3(archCenter.x, 1.8, archCenter.z),
-          12,
-          2.6,
-          1.0
-        );
+        if (!this.discPowerupClaimed) {
+          this.discPowerupClaimed = true;
+          character.setJumpMultiplier(this.getJumpBoostMultiplier());
+          this.popups.spawn(
+            'powerup',
+            new THREE.Vector3(archCenter.x, 3.6, archCenter.z)
+          );
+        } else {
+          this.popups.spawn(
+            this.discIsFlaming ? 'flamethrow' : 'nicethrow',
+            new THREE.Vector3(archCenter.x, 3.6, archCenter.z)
+          );
+        }
+        if (this.discIsFlaming && this.flame) {
+          this.flame.emitBurst(new THREE.Vector3(archCenter.x, 1.8, archCenter.z), 28, 4.8, 1.35);
+        } else {
+          this.dust.emitRingBurst(
+            new THREE.Vector3(archCenter.x, 1.8, archCenter.z),
+            12,
+            2.6,
+            1.0
+          );
+        }
       }
 
       // 2. Check collision with solid obstacles & arch pillars
@@ -540,7 +619,11 @@ export class PropsManager {
           12,
           (Math.random() - 0.5) * 14
         );
-        this.dust.emitRingBurst(this.discPos, 7, 1.9, 0.75);
+        if (this.discIsFlaming && this.flame) {
+          this.flame.emitBurst(this.discPos, 20, 4.2, 1.15);
+        } else {
+          this.dust.emitRingBurst(this.discPos, 7, 1.9, 0.75);
+        }
         return;
       }
 
@@ -563,6 +646,9 @@ export class PropsManager {
       this.disc.rotation.x += this.discBounceSpin.x * dt;
       this.disc.rotation.y += this.discBounceSpin.y * dt;
       this.disc.rotation.z += this.discBounceSpin.z * dt;
+      if (this.discIsFlaming) {
+        this._updateFlameVisuals(dt, elapsed, true);
+      }
 
       // Blink near end of bounce before disappearing
       if (this.discTimer > 0.45) {
@@ -598,10 +684,47 @@ export class PropsManager {
     this.disc.visible = true;
   }
 
+  _setDiscFlameState(active) {
+    this.discIsFlaming = active;
+    if (this.discFlameAura) {
+      this.discFlameAura.visible = active;
+    }
+    for (const m of this.discMeshes) {
+      m.material.color.setHex(active ? 0xff5a28 : 0xffffff);
+    }
+  }
+
+  _updateFlameVisuals(dt, elapsed, emitTrail) {
+    const flicker = 0.5 + 0.5 * Math.sin(elapsed * 42.0);
+    for (const m of this.discMeshes) {
+      m.material.color.setHex(flicker > 0.5 ? 0xff6e2b : 0xff3b18);
+    }
+    if (this.discFlameOuter && this.discFlameCore) {
+      const pulse = 1.0 + Math.sin(elapsed * 34.0) * 0.16;
+      this.discFlameOuter.scale.set(1.25 * pulse, 0.55 * pulse, 1.25 * pulse);
+      this.discFlameOuter.rotation.y = -elapsed * 14.0;
+      const corePulse = 1.0 + Math.cos(elapsed * 40.0) * 0.14;
+      this.discFlameCore.scale.set(1.12 * corePulse, 0.48 * corePulse, 1.12 * corePulse);
+      this.discFlameCore.rotation.y = elapsed * 18.0;
+    }
+    if (emitTrail && this.flame) {
+      this.discFlameTrailAccum += dt * 45;
+      while (this.discFlameTrailAccum >= 1) {
+        this.discFlameTrailAccum -= 1;
+        this.flame.emitTrail(this.discPos, this.discVel);
+      }
+    }
+  }
+
   _releaseDisc(character) {
     this.discReleased = true;
     this.discState = 'flying';
     this.discTimer = 0;
+    this.discFlameTrailAccum = 0;
+
+    // 1/256 chance for the "Red Hadouken" Flaming Disc!
+    const isFlaming = this.forceFlameDisc || Math.random() < this.flameDiscChance;
+    this._setDiscFlameState(isFlaming);
 
     // Launch cleanly from chest/hand height straight along character facing
     const fwdX = Math.sin(character.facingYaw);
@@ -612,13 +735,18 @@ export class PropsManager {
       character.pos.z + fwdZ * 0.65
     );
     this.discPrevPos.copy(this.discPos);
-    const throwSpeed = 14.5;
+    const throwSpeed = isFlaming ? 16.5 : 14.5;
     this.discVel.set(fwdX * throwSpeed, 0, fwdZ * throwSpeed);
     this.disc.position.copy(this.discPos);
-    this.dust.emitStepPuff(this.discPos, 0.65);
+    if (isFlaming && this.flame) {
+      this.flame.emitBurst(this.discPos, 18, 3.6, 1.15);
+    } else {
+      this.dust.emitStepPuff(this.discPos, 0.65);
+    }
   }
 
   _returnDiscToIdle(cooldown = 1.6) {
+    this._setDiscFlameState(false);
     this.discState = 'idle';
     this.discPickupCooldown = cooldown;
     this.discPos.copy(this.discSpawnPos);
@@ -628,6 +756,7 @@ export class PropsManager {
   }
 
   _startRespawn() {
+    this._setDiscFlameState(false);
     this.discState = 'respawning';
     this.discRespawnTimer = 1.6;
     this.disc.visible = false;
@@ -719,6 +848,9 @@ export class PropsManager {
     return {
       carrotsCollected: this.carrotsCollected,
       totalCarrots: this.totalCarrots,
+      discPowerupClaimed: this.discPowerupClaimed,
+      powerups: this.getPowerupCount(),
+      totalPowerups: this.totalPowerups,
       discState: this.discState,
     };
   }

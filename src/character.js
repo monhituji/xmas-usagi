@@ -133,9 +133,9 @@ export class CharacterController {
     canvas.height = 64;
     const ctx = canvas.getContext('2d');
     const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-    grad.addColorStop(0, 'rgba(55, 62, 72, 0.38)');
-    grad.addColorStop(0.65, 'rgba(55, 62, 72, 0.16)');
-    grad.addColorStop(1, 'rgba(55, 62, 72, 0.0)');
+    grad.addColorStop(0, 'rgba(92, 68, 52, 0.30)');
+    grad.addColorStop(0.65, 'rgba(92, 68, 52, 0.13)');
+    grad.addColorStop(1, 'rgba(92, 68, 52, 0.0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 64);
 
@@ -149,6 +149,7 @@ export class CharacterController {
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.y = 0.015;
+    mesh.userData.skipNormalPass = true;
     return mesh;
   }
 

@@ -240,7 +240,12 @@ export class PixelArtPipeline {
     if (this.outlineStrength > 0.001) {
       const hiddenForNormals = [];
       scene.traverse((obj) => {
-        if (obj.visible && (obj.isSprite || obj.userData?.skipNormalPass)) {
+        if (!obj.visible) return;
+        const mat = obj.material;
+        const isTransparent = Array.isArray(mat)
+          ? mat.some((m) => m && m.transparent)
+          : !!(mat && mat.transparent);
+        if (obj.isSprite || obj.userData?.skipNormalPass || isTransparent) {
           obj.visible = false;
           hiddenForNormals.push(obj);
         }

@@ -214,7 +214,17 @@ kbd,
   cursor: pointer;
   touch-action: none;
   -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
   transition: transform 0.06s ease, background 0.1s ease, border-color 0.1s ease, color 0.1s ease;
+}
+
+.controls-card {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
 }
 
 .wasd-grid .kbd-btn {
@@ -445,4 +455,65 @@ input[type="range"] {
   accent-color: #e07a5f;
   cursor: pointer;
   height: 5px;
+}
+
+
+/* --- New Year Reward Cutscene Pixel-Art Banner --- */
+.newyear-banner {
+  position: fixed;
+  top: 10%;
+  left: 50%;
+  transform: translate(-50%, -18px) scale(0.92);
+  z-index: 40;
+  pointer-events: none;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.newyear-banner.visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.newyear-title {
+  font-family: "Press Start 2P", "DotGothic16", monospace;
+  font-size: clamp(22px, 4.2vw, 44px);
+  letter-spacing: 0.04em;
+  color: #fff6b8;
+  text-shadow:
+    4px 4px 0 #b82424,
+    -3px -3px 0 #b82424,
+    3px -3px 0 #b82424,
+    -3px 3px 0 #b82424,
+    0 7px 0 #5a1515;
+  animation: newyearFloat 1.5s ease-in-out infinite;
+  white-space: nowrap;
+}
+
+.newyear-sub {
+  margin-top: 14px;
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(58, 22, 18, 0.72);
+  border: 2px solid #ffd15c;
+  color: #fff9e6;
+  font-family: "DotGothic16", "Hiragino Maru Gothic ProN", sans-serif;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+@keyframes newyearFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+.metric-chip.carrot-chip.power-max {
+  background: linear-gradient(135deg, #ffe57f, #ff9e40);
+  color: #4a190c;
+  border-color: #d94b43;
+  font-weight: 800;
+  box-shadow: 0 0 12px rgba(255, 193, 7, 0.55);
 }

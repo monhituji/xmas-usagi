@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Feel Prototype — 3D Character Movement Playground</title>
-  <link rel="stylesheet" href="./style.css" />
+  <title>Feel Prototype — Happy New Year Edition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css?v=20261231ny3" />
   <script type="importmap">
     {
       "imports": {
@@ -25,6 +28,12 @@
     </div>
   </div>
 
+  <!-- New Year Reward Cutscene Banner -->
+  <div id="newyear-banner" class="newyear-banner" aria-live="polite">
+    <div class="newyear-title">Happy New Year!</div>
+    <div class="newyear-sub">Xキー（またはXボタン）で戻る</div>
+  </div>
+
   <!-- Top-left Status Badge -->
   <div class="hud-top-left">
     <div class="status-pill">
@@ -36,7 +45,7 @@
       <span class="metric-chip" id="speed-chip">Speed: 0.0</span>
       <span class="metric-chip" id="jump-chip">Jump: 0/3</span>
       <span class="metric-chip" id="ground-chip">Ground</span>
-      <span class="metric-chip carrot-chip" id="carrot-chip">🥕 0/5</span>
+      <span class="metric-chip carrot-chip" id="carrot-chip">✨ 0/6</span>
     </div>
   </div>
 
@@ -62,7 +71,7 @@
       </div>
       <div class="ctrl-row">
         <button type="button" class="kbd-btn" data-key="KeyX">X</button>
-        <span>前転（ローリング）／ディスク待機キャンセル</span>
+        <span>前転／キャンセル／餅つき終了</span>
       </div>
       <div class="ctrl-row ctrl-hint-row"><kbd>ドラッグ</kbd> / <kbd>スクロール</kbd><span>カメラ回転・ズーム</span></div>
     </div>
@@ -143,6 +152,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261227c"></script>
+  <script type="module" src="./src/main.js?v=20270101ny5"></script>
 </body>
 </html>
