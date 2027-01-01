@@ -2,34 +2,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /**
- * Generates a warm sunrise vertical gradient background texture (初日の出イメージ).
- */
-export function createSunriseSkyTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 16;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#fbf6d2');
-  grad.addColorStop(0.35, '#fae6c3');
-  grad.addColorStop(0.68, '#f8cdb0');
-  grad.addColorStop(1.0, '#f2a896');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 16, 512);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Generates a cozy warm cream & beige checkered canvas texture for the New Year island.
+ * Generates a "ゆるおしゃれ" (cozy stylish) pastel checkered canvas texture.
  */
 function createCheckerTexture({
-  colorA = '#fffbf2',
-  colorB = '#f4dec0',
-  accentLine = 'rgba(186, 152, 114, 0.14)',
+  colorA = '#fbf6ec',
+  colorB = '#dce7de',
+  accentLine = 'rgba(130, 148, 138, 0.14)',
   squares = 2,
   size = 256,
 } = {}) {
@@ -44,7 +22,8 @@ function createCheckerTexture({
       ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
       ctx.fillRect(x * step, y * step, step, step);
 
-      ctx.fillStyle = 'rgba(160, 125, 85, 0.03)';
+      // Subtle warm paper-like dot grain
+      ctx.fillStyle = 'rgba(120, 110, 95, 0.03)';
       for (let i = 0; i < 18; i++) {
         const rx = x * step + ((i * 37) % step);
         const ry = y * step + ((i * 53) % step);
@@ -53,6 +32,7 @@ function createCheckerTexture({
     }
   }
 
+  // Soft grid hairlines
   ctx.strokeStyle = accentLine;
   ctx.lineWidth = 2;
   for (let i = 0; i <= squares; i++) {
@@ -81,8 +61,6 @@ export class PlaygroundWorld {
     this.islandRadius = 24;
     this.colliders = []; // { type: 'cylinder' | 'box', ... }
     this.clouds = [];
-    this.mochiPlatforms = []; // { group, baseScale: Vector3, baseY, minX, maxX, minZ, maxZ, topY, jiggleT, jiggleAmp, phaseOffset }
-    this.kadomatuSpot = null; // { pos: Vector3, rotY: number, outerRing, innerRing }
 
     this._buildSkyDecor();
     this._buildMainIsland();
@@ -90,16 +68,17 @@ export class PlaygroundWorld {
   }
 
   _buildSkyDecor() {
+    // Cozy pastel clouds floating gently around the circular island (shadeless)
     const cloudMat = new THREE.MeshBasicMaterial({
-      color: 0xfffaf2,
+      color: 0xffffff,
     });
 
     const cloudConfigs = [
-      { x: -34, y: 13, z: -26, s: 1.5, speed: 0.25 },
-      { x: 32, y: 16, z: -22, s: 1.8, speed: 0.18 },
-      { x: 0, y: 19, z: -42, s: 2.2, speed: 0.14 },
-      { x: -38, y: 9, z: 18, s: 1.3, speed: 0.22 },
-      { x: 36, y: 11, z: 24, s: 1.4, speed: 0.20 },
+      { x: -34, y: 12, z: -26, s: 1.5, speed: 0.25 },
+      { x: 32, y: 15, z: -22, s: 1.8, speed: 0.18 },
+      { x: 0, y: 18, z: -42, s: 2.2, speed: 0.14 },
+      { x: -38, y: 8, z: 18, s: 1.3, speed: 0.22 },
+      { x: 36, y: 10, z: 24, s: 1.4, speed: 0.20 },
     ];
 
     const sphereGeo = new THREE.SphereGeometry(1.6, 16, 14);
@@ -134,61 +113,157 @@ export class PlaygroundWorld {
   _buildMainIsland() {
     const R = this.islandRadius;
 
-    // Warm New Year cream & sand-beige checker floor
+    // Top checkered surface (circle) - cozy winter snow & ice-blue palette
     const checkerTex = createCheckerTexture({
-      colorA: '#fffbf2',
-      colorB: '#f4dec0',
-      accentLine: 'rgba(186, 152, 114, 0.14)',
+      colorA: '#f7fbff',
+      colorB: '#dbeaf6',
+      accentLine: 'rgba(130, 158, 182, 0.16)',
       squares: 2,
       size: 256,
     });
+    // Repeat so each tile is ~2.0 world units
     checkerTex.repeat.set(R / 2, R / 2);
 
     const topGeo = new THREE.CircleGeometry(R, 72);
     topGeo.rotateX(-Math.PI / 2);
-    const topMat = new THREE.MeshBasicMaterial({ map: checkerTex });
+    const topMat = new THREE.MeshBasicMaterial({
+      map: checkerTex,
+    });
     const topMesh = new THREE.Mesh(topGeo, topMat);
     topMesh.position.y = 0;
     this.scene.add(topMesh);
 
-    // Festive kohaku-red outer border ring & warm gold center ring
+    // Subtle decorative outer ring & center circle on top of the floor (winter holly/gold & frost)
     const ringGeo = new THREE.RingGeometry(R - 0.85, R - 0.25, 72);
     ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xd94b43 });
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xd97575,
+    });
     const outerRing = new THREE.Mesh(ringGeo, ringMat);
     outerRing.position.y = 0.008;
     this.scene.add(outerRing);
 
-    const centerRingGeo = new THREE.RingGeometry(2.6, 2.84, 48);
+    const centerRingGeo = new THREE.RingGeometry(2.6, 2.82, 48);
     centerRingGeo.rotateX(-Math.PI / 2);
-    const centerRingMat = new THREE.MeshBasicMaterial({ color: 0xe6bc6a });
+    const centerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xb9d3e8,
+    });
     const centerRing = new THREE.Mesh(centerRingGeo, centerRingMat);
     centerRing.position.y = 0.006;
     this.scene.add(centerRing);
 
-    // Warm cream & terracotta island base
+    // Cozy thick snow-frosted island base
     const rimGeo = new THREE.CylinderGeometry(R + 0.15, R - 0.6, 1.3, 72);
-    const rimMat = new THREE.MeshBasicMaterial({ color: 0xfbf0dc });
+    const rimMat = new THREE.MeshBasicMaterial({
+      color: 0xeaf3fa,
+    });
     const rimMesh = new THREE.Mesh(rimGeo, rimMat);
     rimMesh.position.y = -0.66;
     this.scene.add(rimMesh);
 
     const underGeo = new THREE.CylinderGeometry(R - 0.6, R * 0.62, 4.5, 48);
-    const underMat = new THREE.MeshBasicMaterial({ color: 0xd9b391 });
+    const underMat = new THREE.MeshBasicMaterial({
+      color: 0xb8cde0,
+    });
     const underMesh = new THREE.Mesh(underGeo, underMat);
     underMesh.position.y = -3.55;
     this.scene.add(underMesh);
   }
 
+  _addCylinderPlatform({ x, z, radius, topY, bottomY = 0, colorA, colorB, sideColor }) {
+    const height = Math.max(0.25, topY - bottomY);
+    const checker = createCheckerTexture({
+      colorA: colorA || '#fff9ef',
+      colorB: colorB || '#f3d9c6',
+      squares: 2,
+      size: 128,
+    });
+    const rep = Math.max(1, radius * 0.65);
+    checker.repeat.set(rep, rep);
+
+    const group = new THREE.Group();
+
+    const cylGeo = new THREE.CylinderGeometry(radius, radius * 1.02, height, 36);
+    const sideMat = new THREE.MeshBasicMaterial({
+      color: sideColor || 0xe7c7b0,
+    });
+    const topMat = new THREE.MeshBasicMaterial({
+      map: checker,
+    });
+    const cyl = new THREE.Mesh(cylGeo, [sideMat, topMat, sideMat]);
+    cyl.position.set(x, bottomY + height / 2, z);
+    group.add(cyl);
+
+    // Soft bevel ring on top edge
+    const lipGeo = new THREE.TorusGeometry(radius - 0.04, 0.06, 8, 36);
+    lipGeo.rotateX(Math.PI / 2);
+    const lipMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+    });
+    const lip = new THREE.Mesh(lipGeo, lipMat);
+    lip.position.set(x, topY - 0.02, z);
+    group.add(lip);
+
+    this.scene.add(group);
+
+    this.colliders.push({
+      type: 'cylinder',
+      x,
+      z,
+      radius,
+      minY: bottomY,
+      maxY: topY,
+    });
+  }
+
+  _addBoxPlatform({ x, z, w, d, topY, bottomY = 0, colorA, colorB, sideColor }) {
+    const height = Math.max(0.25, topY - bottomY);
+    const checker = createCheckerTexture({
+      colorA: colorA || '#fffaf0',
+      colorB: colorB || '#d6e5ea',
+      squares: 2,
+      size: 128,
+    });
+    checker.repeat.set(w * 0.4, d * 0.4);
+
+    const sideMat = new THREE.MeshBasicMaterial({
+      color: sideColor || 0xc6d8df,
+    });
+    const topMat = new THREE.MeshBasicMaterial({
+      map: checker,
+    });
+
+    const boxGeo = new THREE.BoxGeometry(w, height, d);
+    const box = new THREE.Mesh(boxGeo, [
+      sideMat,
+      sideMat,
+      topMat,
+      sideMat,
+      sideMat,
+      sideMat,
+    ]);
+    box.position.set(x, bottomY + height / 2, z);
+    this.scene.add(box);
+
+    this.colliders.push({
+      type: 'box',
+      minX: x - w / 2,
+      maxX: x + w / 2,
+      minZ: z - d / 2,
+      maxZ: z + d / 2,
+      minY: bottomY,
+      maxY: topY,
+    });
+  }
+
   /**
-   * Loads props_obj_newyear.glb (mochi, kadomatu, mochi_stage, yagura),
-   * replaces present platforms with mochi_stage (2-tier stacked for taller pedestals!),
-   * replaces snowmen with kagami-mochi (mochi),
-   * and places the isolated high Yagura + Kadomatsu + standing spot ring!
+   * Loads XmasOBJ.glb (XmasTree, snowman, presentbox_S, presentbox_L),
+   * replaces all stage platforms/pedestals with scaled presentbox_L blocks,
+   * and places the 2x Christmas Tree, snowmen, and extra present boxes with solid collision!
    */
-  async loadNewYearProps() {
+  async loadChristmasProps() {
     const loader = new GLTFLoader();
-    const gltf = await loader.loadAsync('./assets/props_obj_newyear.glb');
+    const gltf = await loader.loadAsync('./assets/XmasOBJ.glb');
 
     const templates = {};
     gltf.scene.traverse((obj) => {
@@ -217,44 +292,39 @@ export class PlaygroundWorld {
       }
     }
 
-    // Measure raw bounding box of mochi_stage for exact platform sizing
-    const rawMochiStageSize = new THREE.Vector3(14.69, 8.25, 15.69);
-    if (templates.mochi_stage) {
-      const tmp = templates.mochi_stage.clone(true);
+    // Measure raw bounding box of presentbox_L for exact platform sizing
+    const rawPresentLSize = new THREE.Vector3(1.54, 0.91, 1.54);
+    if (templates.presentbox_L) {
+      const tmp = templates.presentbox_L.clone(true);
       tmp.updateMatrixWorld(true);
-      new THREE.Box3().setFromObject(tmp).getSize(rawMochiStageSize);
+      new THREE.Box3().setFromObject(tmp).getSize(rawPresentLSize);
     }
 
-    const placeSingleMochiTier = ({ x, z, w, d, topY, bottomY = 0, jiggleMult = 1.0 }) => {
-      const tpl = templates.mochi_stage;
+    const placePresentPlatform = ({ x, z, w, d, topY, bottomY = 0 }) => {
+      const tpl = templates.presentbox_L;
       if (!tpl) return null;
       const height = Math.max(0.25, topY - bottomY);
 
-      // Inner mesh wrapper normalized so its bottom is at local y = 0, centered at (0, 0)
       const clone = tpl.clone(true);
-      const inner = new THREE.Group();
-      inner.add(clone);
-      inner.scale.set(
-        w / Math.max(0.01, rawMochiStageSize.x),
-        height / Math.max(0.01, rawMochiStageSize.y),
-        d / Math.max(0.01, rawMochiStageSize.z)
+      const wrap = new THREE.Group();
+      wrap.add(clone);
+      wrap.scale.set(
+        w / Math.max(0.01, rawPresentLSize.x),
+        height / Math.max(0.01, rawPresentLSize.y),
+        d / Math.max(0.01, rawPresentLSize.z)
       );
-      inner.updateMatrixWorld(true);
+      wrap.position.set(0, 0, 0);
+      wrap.updateMatrixWorld(true);
 
-      const box = new THREE.Box3().setFromObject(inner);
+      const box = new THREE.Box3().setFromObject(wrap);
       const cx = (box.min.x + box.max.x) / 2;
       const cz = (box.min.z + box.max.z) / 2;
-      inner.position.set(-cx, -box.min.y, -cz);
+      wrap.position.set(x - cx, bottomY - box.min.y, z - cz);
+      wrap.updateMatrixWorld(true);
 
-      // Outer pivot sits at (x, bottomY, z) so scaling Y squashes cleanly from the bottom!
-      const pivot = new THREE.Group();
-      pivot.add(inner);
-      pivot.position.set(x, bottomY, z);
-      pivot.updateMatrixWorld(true);
+      this.scene.add(wrap);
 
-      this.scene.add(pivot);
-
-      const finalBox = new THREE.Box3().setFromObject(pivot);
+      const finalBox = new THREE.Box3().setFromObject(wrap);
       this.colliders.push({
         type: 'box',
         minX: finalBox.min.x,
@@ -264,55 +334,15 @@ export class PlaygroundWorld {
         minY: finalBox.min.y,
         maxY: finalBox.max.y,
       });
-
-      this.mochiPlatforms.push({
-        pivot,
-        minX: finalBox.min.x,
-        maxX: finalBox.max.x,
-        minZ: finalBox.min.z,
-        maxZ: finalBox.max.z,
-        topY: finalBox.max.y,
-        jiggleT: 99,
-        jiggleAmp: 0,
-        jiggleMult,
-      });
-      return pivot;
-    };
-
-    /**
-     * Places a mochi_stage platform.
-     * Taller pedestals (stacked: true) are built as a cute 2-tier kagami-mochi stack
-     * with a slightly smaller upper mochi tier!
-     */
-    const placeMochiPlatform = ({ x, z, w, d, topY, bottomY = 0, stacked = false }) => {
-      if (!stacked) {
-        return placeSingleMochiTier({ x, z, w, d, topY, bottomY, jiggleMult: 1.0 });
-      }
-      const totalH = topY - bottomY;
-      const midY = bottomY + totalH * 0.54;
-      placeSingleMochiTier({ x, z, w, d, topY: midY, bottomY, jiggleMult: 0.75 });
-      placeSingleMochiTier({
-        x,
-        z,
-        w: w * 0.78,
-        d: d * 0.78,
-        topY,
-        bottomY: midY - 0.04,
-        jiggleMult: 1.15,
-      });
+      return wrap;
     };
 
     const placeProp = (name, { x, y = 0, z, scale = 1, rotY = 0, collider = 'none' }) => {
       const tpl = templates[name];
       if (!tpl) return null;
 
+      // Wrap in a group so we can normalize bottom Y = 0 and center X/Z cleanly
       const clone = tpl.clone(true);
-      // Skip opaque normal-outline pass on alpha-cutout props (kagami-mochi carrot leaves, etc.)
-      if (name === 'mochi' || name === 'kadomatu') {
-        clone.traverse((o) => {
-          if (o.isMesh) o.userData.skipNormalPass = true;
-        });
-      }
       const wrap = new THREE.Group();
       wrap.add(clone);
       wrap.scale.setScalar(scale);
@@ -354,184 +384,105 @@ export class PlaygroundWorld {
       return wrap;
     };
 
-    // === 1. Gentle 3-step Mochi Terrace (East side) ===
-    placeMochiPlatform({ x: 9.5, z: -2.0, w: 3.4, d: 5.2, topY: 0.55 });
-    placeMochiPlatform({ x: 12.6, z: -2.0, w: 3.4, d: 5.2, topY: 1.15 });
-    placeMochiPlatform({ x: 16.0, z: -2.0, w: 4.2, d: 5.6, topY: 1.80, stacked: true });
+    // === All Stage Pedestals / Platforms replaced with scaled presentbox_L ===
+    // 1. Gentle 3-step terrace (East side)
+    placePresentPlatform({ x: 9.5, z: -2.0, w: 3.4, d: 5.2, topY: 0.55 });
+    placePresentPlatform({ x: 12.6, z: -2.0, w: 3.4, d: 5.2, topY: 1.15 });
+    placePresentPlatform({ x: 16.0, z: -2.0, w: 4.2, d: 5.6, topY: 1.80 });
 
-    // === 2. North Mochi Challenge Pedestals (kept well away from isolated Yagura!) ===
-    placeMochiPlatform({ x: 1.8, z: -10.5, w: 4.2, d: 4.2, topY: 1.10 });
-    placeMochiPlatform({ x: 7.2, z: -12.6, w: 4.0, d: 4.0, topY: 2.35, stacked: true });
+    // 2. Triple-jump challenge pedestals (North / Northwest arc: 1st -> 2nd -> 3rd jump!)
+    placePresentPlatform({ x: 1.5, z: -10.5, w: 4.4, d: 4.4, topY: 1.1 });
+    placePresentPlatform({ x: -4.2, z: -12.8, w: 4.2, d: 4.2, topY: 2.35 });
+    placePresentPlatform({ x: -10.2, z: -11.0, w: 5.4, d: 5.4, topY: 4.0 });
 
-    // === 3. Low Rhythmic Stepping Mochi Pedestals (Southwest) ===
-    placeMochiPlatform({ x: -11.5, z: 3.5, w: 3.3, d: 3.3, topY: 0.45 });
-    placeMochiPlatform({ x: -9.0, z: 8.0, w: 3.3, d: 3.3, topY: 0.90 });
-    placeMochiPlatform({ x: -4.5, z: 10.8, w: 3.8, d: 3.8, topY: 1.35 });
+    // 3. Low rhythmic stepping pedestals (Southwest)
+    placePresentPlatform({ x: -11.5, z: 3.5, w: 3.3, d: 3.3, topY: 0.45 });
+    placePresentPlatform({ x: -9.0, z: 8.0, w: 3.3, d: 3.3, topY: 0.90 });
+    placePresentPlatform({ x: -4.5, z: 10.8, w: 3.8, d: 3.8, topY: 1.35 });
 
-    // === 4. Floating Mid-Air Mochi Pad (South-East) ===
-    placeMochiPlatform({ x: 9.2, z: 9.5, w: 4.0, d: 4.0, topY: 1.65, bottomY: 1.15 });
+    // 4. Floating mid-air winter present pad (South-East)
+    placePresentPlatform({ x: 9.2, z: 9.5, w: 4.0, d: 4.0, topY: 1.65, bottomY: 1.15 });
 
-    // === 5. Extra Decorative Jumpable Mochi Clusters (replacing present clusters) ===
-    placeMochiPlatform({ x: 5.4, z: -6.0, w: 1.8, d: 1.8, topY: 0.95 });
-    placeMochiPlatform({ x: 7.2, z: -5.2, w: 1.5, d: 1.5, topY: 0.65 });
-    placeMochiPlatform({ x: -7.5, z: -1.4, w: 1.7, d: 1.7, topY: 0.85 });
-    placeMochiPlatform({ x: 1.2, z: 9.2, w: 1.6, d: 1.6, topY: 0.80 });
-
-    // === 6. Cute Kagami-Mochi with Carrot ("mochi", replacing snowmen!) ===
-    placeProp('mochi', {
-      x: -3.2, y: 0, z: -6.2,
-      scale: 0.82, rotY: 0.45,
+    // === Christmas Tree (2x size -> height ~4.0) on top of the highest lookout ===
+    placeProp('XmasTree', {
+      x: -10.4, y: 4.0, z: -11.6,
+      scale: 3.64, rotY: 0.35,
       collider: 'cylinder',
     });
-    placeProp('mochi', {
+
+    // Small festive present next to the tree on the lookout
+    placeProp('presentbox_S', {
+      x: -8.6, y: 4.0, z: -11.9,
+      scale: 0.85, rotY: 0.4,
+      collider: 'box',
+    });
+
+    // === Extra Jumpable Present Box Clusters around the plaza ===
+    // Cluster A (North-East plaza, stepping presents)
+    placeProp('presentbox_L', {
+      x: 5.2, y: 0, z: -6.2,
+      scale: 1.05, rotY: 0,
+      collider: 'box',
+    });
+    placeProp('presentbox_S', {
+      x: 7.0, y: 0, z: -5.4,
+      scale: 0.95, rotY: 0,
+      collider: 'box',
+    });
+    placeProp('presentbox_S', {
+      x: 5.2, y: 0.96, z: -6.2,
+      scale: 0.78, rotY: 0,
+      collider: 'box',
+    });
+
+    // Cluster B (West plaza near stepping pads)
+    placeProp('presentbox_L', {
+      x: -7.5, y: 0, z: -1.8,
+      scale: 1.0, rotY: 0,
+      collider: 'box',
+    });
+    placeProp('presentbox_S', {
+      x: -5.8, y: 0, z: -1.2,
+      scale: 0.95, rotY: 0,
+      collider: 'box',
+    });
+
+    // Cluster C (East terrace top)
+    placeProp('presentbox_S', {
+      x: 16.6, y: 1.80, z: -3.2,
+      scale: 0.95, rotY: 0,
+      collider: 'box',
+    });
+
+    // Cluster D (Near the South-East arch)
+    placeProp('presentbox_L', {
+      x: 1.2, y: 0, z: 9.2,
+      scale: 0.95, rotY: 0,
+      collider: 'box',
+    });
+
+    // === Cute Snowmen around the island ===
+    placeProp('snowman', {
+      x: -4.2, y: 0, z: -6.5,
+      scale: 1.65, rotY: 0.55,
+      collider: 'cylinder',
+    });
+    placeProp('snowman', {
       x: 8.2, y: 0, z: 4.5,
-      scale: 0.78, rotY: -0.75,
+      scale: 1.55, rotY: -0.75,
       collider: 'cylinder',
     });
-    placeProp('mochi', {
-      x: 16.0, y: 1.80, z: -0.4,
-      scale: 0.72, rotY: -1.2,
+    placeProp('snowman', {
+      x: 15.8, y: 1.80, z: -0.6,
+      scale: 1.45, rotY: -1.2,
       collider: 'cylinder',
     });
-
-    // === 7. Isolated High Festival Yagura + Kadomatsu (requires ALL 6/6 power-ups!) ===
-    // 5/6 power-ups 3rd-jump apex = 8.93 (too short!)
-    // 6/6 power-ups 3rd-jump apex = 10.16 (clears 9.45 cleanly!)
-    this._placeYaguraWithKadomatsu(templates, {
-      x: -11.5,
-      z: -11.5,
-      targetDeckY: 9.45,
-      yaguraScale: 0.42,
-      rotY: 0.65, // Facing gracefully toward the plaza center!
-    });
-  }
-
-  _placeYaguraWithKadomatsu(templates, { x, z, targetDeckY, yaguraScale, rotY }) {
-    const yTpl = templates.yagura;
-    if (!yTpl) return;
-
-    const yClone = yTpl.clone(true);
-    const wrap = new THREE.Group();
-    wrap.add(yClone);
-    wrap.scale.setScalar(yaguraScale);
-    wrap.position.set(0, 0, 0);
-    wrap.updateMatrixWorld(true);
-
-    // Normalize bottom of stagelegs to y = 0 and center horizontally on (0, 0)
-    const legsObj = yClone.getObjectByName('stagelegs') || yClone;
-    const legsBox = new THREE.Box3().setFromObject(legsObj);
-    const legCx = (legsBox.min.x + legsBox.max.x) / 2;
-    const legCz = (legsBox.min.z + legsBox.max.z) / 2;
-    yClone.position.x -= legCx / yaguraScale;
-    yClone.position.y -= legsBox.min.y / yaguraScale;
-    yClone.position.z -= legCz / yaguraScale;
-    wrap.updateMatrixWorld(true);
-
-    // Find sudare_deck group and slide it vertically so its top deck surface sits at exact targetDeckY!
-    const deckGroup = yClone.getObjectByName('sudare_deck');
-    if (deckGroup) {
-      // Measure top of ALL sudare_deck* slab meshes (GLTFLoader may suffix duplicates!)
-      let deckTopY = null;
-      deckGroup.traverse((child) => {
-        if (child.isMesh && child.name && child.name.startsWith('sudare_deck')) {
-          const b = new THREE.Box3().setFromObject(child);
-          if (deckTopY === null || b.max.y > deckTopY) deckTopY = b.max.y;
-        }
-      });
-      if (deckTopY === null) {
-        const b = new THREE.Box3().setFromObject(deckGroup);
-        deckTopY = b.min.y + (b.max.y - b.min.y) * 0.5;
-      }
-      const deltaWorldY = targetDeckY - deckTopY;
-      deckGroup.position.y += deltaWorldY / yaguraScale;
-      wrap.updateMatrixWorld(true);
-    }
-
-    // Place yagura in world space
-    wrap.position.set(x, 0, z);
-    wrap.rotation.y = rotY;
-    wrap.updateMatrixWorld(true);
-    this.scene.add(wrap);
-
-    // Solid walkable platform collider for the yagura deck (axis-aligned or slightly inset box)
-    const deckWorldBox = new THREE.Box3().setFromObject(legsObj);
-    const halfW = (deckWorldBox.max.x - deckWorldBox.min.x) * 0.48;
-    const halfD = (deckWorldBox.max.z - deckWorldBox.min.z) * 0.48;
-    const rDeck = Math.max(halfW, halfD) * 0.96;
-    this.colliders.push({
-      type: 'cylinder',
-      x,
-      z,
-      radius: rDeck,
-      minY: 0,
-      maxY: targetDeckY,
-    });
-
-    // Place Kadomatsu pair on top of the Yagura deck!
-    if (templates.kadomatu) {
-      const kClone = templates.kadomatu.clone(true);
-      kClone.traverse((o) => {
-        if (o.isMesh) o.userData.skipNormalPass = true;
-      });
-      const kWrap = new THREE.Group();
-      kWrap.add(kClone);
-      const kScale = 0.40;
-      kWrap.scale.setScalar(kScale);
-      kWrap.rotation.y = rotY;
-      kWrap.position.set(0, 0, 0);
-      kWrap.updateMatrixWorld(true);
-
-      const kBox = new THREE.Box3().setFromObject(kWrap);
-      const kCx = (kBox.min.x + kBox.max.x) / 2;
-      const kCz = (kBox.min.z + kBox.max.z) / 2;
-
-      // Slightly toward the back of the yagura deck so there's nice standing room in front/center
-      const backX = -Math.sin(rotY) * 0.35;
-      const backZ = -Math.cos(rotY) * 0.35;
-      kWrap.position.set(x + backX - kCx, targetDeckY - kBox.min.y, z + backZ - kCz);
-      kWrap.updateMatrixWorld(true);
-      this.scene.add(kWrap);
-    }
-
-    // Pulsing standing-spot suggestion ring right between the Kadomatsu pair!
-    const spotPos = new THREE.Vector3(x, targetDeckY, z);
-    const outerGeo = new THREE.RingGeometry(0.68, 0.88, 28);
-    outerGeo.rotateX(-Math.PI / 2);
-    const outerMat = new THREE.MeshBasicMaterial({
-      color: 0xffd15c,
-      transparent: true,
-      opacity: 0.92,
-      side: THREE.DoubleSide,
-    });
-    const outerRing = new THREE.Mesh(outerGeo, outerMat);
-    outerRing.position.set(spotPos.x, targetDeckY + 0.04, spotPos.z);
-    this.scene.add(outerRing);
-
-    const innerGeo = new THREE.RingGeometry(0.32, 0.46, 24);
-    innerGeo.rotateX(-Math.PI / 2);
-    const innerMat = new THREE.MeshBasicMaterial({
-      color: 0xff5e57,
-      transparent: true,
-      opacity: 0.85,
-      side: THREE.DoubleSide,
-    });
-    const innerRing = new THREE.Mesh(innerGeo, innerMat);
-    innerRing.position.set(spotPos.x, targetDeckY + 0.045, spotPos.z);
-    this.scene.add(innerRing);
-
-    this.kadomatuSpot = {
-      pos: spotPos,
-      rotY,
-      deckY: targetDeckY,
-      outerRing,
-      innerRing,
-    };
   }
 
   _buildDecorations() {
-    // Festive New Year bollards around the circular edge (red, white, gold, pine)
+    // Festive winter bollards spaced loosely around the circular edge
     const bollardGeo = new THREE.CapsuleGeometry(0.24, 0.45, 6, 12);
-    const palette = [0xd94b43, 0xfff8ef, 0xe8b954, 0x4d8c57];
+    const palette = [0xd96c6c, 0x67a380, 0xf2cc8f, 0x9bc2e6];
     const count = 16;
     const R = this.islandRadius - 0.55;
 
@@ -545,9 +496,9 @@ export class PlaygroundWorld {
       this.scene.add(m);
     }
 
-    // Festive vermilion Torii-red arch on the South-East path (for flying disc power-up!)
+    // Festive winter holly-red arch on the South-East path (fun to skip or roll through!)
     const archGroup = new THREE.Group();
-    const archMat = new THREE.MeshBasicMaterial({ color: 0xd94f43 });
+    const archMat = new THREE.MeshBasicMaterial({ color: 0xdf8282 });
     const archTorus = new THREE.Mesh(
       new THREE.TorusGeometry(2.3, 0.24, 12, 32, Math.PI),
       archMat
@@ -565,32 +516,16 @@ export class PlaygroundWorld {
     archGroup.position.set(4.5, 0, 12.5);
     archGroup.rotation.y = -0.35;
     this.scene.add(archGroup);
-
-    const archCenter = new THREE.Vector3(4.5, 0, 12.5);
-    const archRotY = -0.35;
-    const rightVec = new THREE.Vector3(Math.cos(archRotY), 0, -Math.sin(archRotY));
-    const normalVec = new THREE.Vector3(Math.sin(archRotY), 0, Math.cos(archRotY));
-    const leftPillarPos = archCenter.clone().addScaledVector(rightVec, -2.3);
-    const rightPillarPos = archCenter.clone().addScaledVector(rightVec, 2.3);
-
-    this.archInfo = {
-      center: archCenter,
-      rotY: archRotY,
-      right: rightVec,
-      normal: normalVec,
-      halfWidth: 2.15,
-      minY: 0.15,
-      maxY: 3.75,
-      pillars: [
-        { x: leftPillarPos.x, z: leftPillarPos.z, radius: 0.34, minY: 0, maxY: 2.1 },
-        { x: rightPillarPos.x, z: rightPillarPos.z, radius: 0.34, minY: 0, maxY: 2.1 },
-      ],
-    };
   }
 
+  /**
+   * Resolves horizontal & vertical collisions against the circular island and all platforms.
+   * Returns { groundY, onGround }.
+   */
   resolveCollision(pos, vel, charRadius = 0.42, charHeight = 1.85, prevY = 0) {
     let groundY = -Infinity;
 
+    // 1. Main circular island floor (y = 0)
     const distFromCenter = Math.hypot(pos.x, pos.z);
     if (distFromCenter <= this.islandRadius + charRadius * 0.45) {
       if (prevY >= -0.35) {
@@ -598,6 +533,7 @@ export class PlaygroundWorld {
       }
     }
 
+    // 2. Platforms (cylinders & boxes)
     for (const c of this.colliders) {
       if (c.type === 'cylinder') {
         const dx = pos.x - c.x;
@@ -606,17 +542,20 @@ export class PlaygroundWorld {
         const sumR = c.radius + charRadius;
 
         if (dist < sumR) {
-          const landingMargin = 0.34;
+          // Landing on top?
+          const landingMargin = 0.32;
           if (prevY >= c.maxY - landingMargin && vel.y <= 0.1) {
             if (dist <= c.radius + charRadius * 0.55) {
               groundY = Math.max(groundY, c.maxY);
             }
           } else if (pos.y < c.maxY - 0.12 && pos.y + charHeight > c.minY + 0.05) {
+            // Side wall push-out
             if (dist > 0.0001) {
               const nx = dx / dist;
               const nz = dz / dist;
               pos.x = c.x + nx * sumR;
               pos.z = c.z + nz * sumR;
+              // Cancel velocity pointing into wall
               const vn = vel.x * nx + vel.z * nz;
               if (vn < 0) {
                 vel.x -= vn * nx;
@@ -633,7 +572,7 @@ export class PlaygroundWorld {
         const distSq = dx * dx + dz * dz;
 
         if (distSq < charRadius * charRadius) {
-          const landingMargin = 0.34;
+          const landingMargin = 0.32;
           if (prevY >= c.maxY - landingMargin && vel.y <= 0.1) {
             groundY = Math.max(groundY, c.maxY);
           } else if (pos.y < c.maxY - 0.12 && pos.y + charHeight > c.minY + 0.05) {
@@ -649,6 +588,7 @@ export class PlaygroundWorld {
                 vel.z -= vn * nz;
               }
             } else {
+              // Inside box horizontally; push out via nearest edge
               const penLeft = Math.abs(pos.x - c.minX);
               const penRight = Math.abs(c.maxX - pos.x);
               const penFront = Math.abs(pos.z - c.minZ);
@@ -674,58 +614,12 @@ export class PlaygroundWorld {
     return { groundY, onGround };
   }
 
-  /**
-   * Triggers a soft, volume-preserving "プルッ" wobble on any mochi platform under (x, y, z).
-   */
-  triggerMochiJiggleAt(x, y, z, strength = 1.0) {
-    const pad = 0.55;
-    for (const mp of this.mochiPlatforms) {
-      if (
-        x >= mp.minX - pad &&
-        x <= mp.maxX + pad &&
-        z >= mp.minZ - pad &&
-        z <= mp.maxZ + pad &&
-        Math.abs(y - mp.topY) < 0.85
-      ) {
-        mp.jiggleT = 0;
-        mp.jiggleAmp = Math.min(0.14, 0.085 * strength * mp.jiggleMult);
-      } else if (
-        x >= mp.minX - pad &&
-        x <= mp.maxX + pad &&
-        z >= mp.minZ - pad &&
-        z <= mp.maxZ + pad &&
-        y > mp.topY &&
-        y - mp.topY < 1.5
-      ) {
-        // Lower tier of a 2-tier stacked mochi jiggles softly too!
-        mp.jiggleT = 0.04;
-        mp.jiggleAmp = Math.min(0.09, 0.055 * strength * mp.jiggleMult);
-      }
-    }
-  }
-
   update(dt, elapsed) {
     for (const c of this.clouds) {
       c.position.y = c.userData.baseY + Math.sin(elapsed * c.userData.speed + c.userData.phase) * 0.45;
     }
-    if (this.kadomatuSpot) {
-      const s = 1 + Math.sin(elapsed * 3.4) * 0.09;
-      this.kadomatuSpot.outerRing.scale.setScalar(s);
-      this.kadomatuSpot.innerRing.scale.setScalar(1 + Math.cos(elapsed * 3.4) * 0.12);
-    }
-    for (const mp of this.mochiPlatforms) {
-      if (mp.jiggleAmp <= 0.0005) continue;
-      mp.jiggleT += dt;
-      const decay = Math.exp(-6.2 * mp.jiggleT);
-      if (decay < 0.01) {
-        mp.jiggleAmp = 0;
-        mp.pivot.scale.set(1, 1, 1);
-        continue;
-      }
-      const wave = Math.sin(mp.jiggleT * 21.0);
-      const sY = 1.0 - mp.jiggleAmp * decay * wave;
-      const sXZ = 1.0 / Math.sqrt(Math.max(0.75, sY));
-      mp.pivot.scale.set(sXZ, sY, sXZ);
+    if (this._flagMesh) {
+      this._flagMesh.rotation.y = Math.sin(elapsed * 3.5) * 0.18;
     }
   }
 }

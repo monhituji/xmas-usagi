@@ -1,16 +1,14 @@
 import * as THREE from 'three';
-import { PlaygroundWorld, createSunriseSkyTexture } from './world.js?v=20270101ny5';
-import { DustParticleSystem, ConfettiParticleSystem, FlameParticleSystem } from './particles.js?v=20270101ny5';
-import { CharacterController, DEFAULT_PARAMS } from './character.js?v=20270101ny5';
-import { PixelArtPipeline } from './pixel.js?v=20270101ny5';
-import { PropsManager } from './props.js?v=20270101ny5';
-import { NewYearCutscene } from './cutscene.js?v=20270101ny5';
+import { PlaygroundWorld } from './world.js?v=20261224b';
+import { DustParticleSystem, SnowParticleSystem } from './particles.js?v=20261224b';
+import { CharacterController, DEFAULT_PARAMS } from './character.js?v=20261224b';
+import { PixelArtPipeline } from './pixel.js?v=20261224b';
 
 // --- Scene & Renderer ---
 const container = document.getElementById('canvas-container');
 const scene = new THREE.Scene();
-scene.background = createSunriseSkyTexture();
-scene.fog = new THREE.Fog(0xf8d7be, 46, 112);
+scene.background = new THREE.Color(0xd5e7f7);
+scene.fog = new THREE.Fog(0xd5e7f7, 44, 105);
 
 const perspCamera = new THREE.PerspectiveCamera(
   45,
@@ -63,13 +61,10 @@ const fillLight = new THREE.DirectionalLight(0xd9eef7, 0.45);
 fillLight.position.set(-14, 10, -16);
 scene.add(fillLight);
 
-// --- World, Particles, Character, Cutscene & Pixel-Art Pipeline ---
+// --- World, Particles, Character & Pixel-Art Pipeline ---
 const world = new PlaygroundWorld(scene);
 const dust = new DustParticleSystem(scene);
-const confetti = new ConfettiParticleSystem(scene);
-const flame = new FlameParticleSystem(scene);
-const props = new PropsManager(scene, world, dust, flame);
-const cutscene = new NewYearCutscene(scene, world, confetti);
+const snow = new SnowParticleSystem(scene);
 const character = new CharacterController(scene, world, dust, DEFAULT_PARAMS);
 const pixelPipeline = new PixelArtPipeline(renderer, {
   enabled: true,
@@ -122,13 +117,6 @@ renderer.domElement.addEventListener(
 );
 
 function updateCamera(dt) {
-  if (cutscene.active) {
-    perspCamera.position.lerp(cutscene.camPosWorld, 1 - Math.exp(-7.5 * dt));
-    camTarget.lerp(cutscene.camTargetWorld, 1 - Math.exp(-7.5 * dt));
-    perspCamera.lookAt(camTarget);
-    return;
-  }
-
   const desiredTarget = new THREE.Vector3(
     character.pos.x,
     character.pos.y + 1.05,
@@ -178,107 +166,6 @@ const clipLabel = document.getElementById('clip-label');
 const speedChip = document.getElementById('speed-chip');
 const jumpChip = document.getElementById('jump-chip');
 const groundChip = document.getElementById('ground-chip');
-const carrotChip = document.getElementById('carrot-chip');
-
-// --- Multi-touch Interactive Controls Wiring ---
-const kbdButtons = Array.from(document.querySelectorAll('.kbd-btn[data-key]'));
-const shiftToggleBtn = document.querySelector('.kbd-btn[data-toggle-shift]');
-const activePointers = new Map(); // pointerId -> { code, btn }
-
-function syncKbdHighlights() {
-  for (const btn of kbdButtons) {
-    const code = btn.dataset.key;
-    const isDown = character.keys.has(code);
-    btn.classList.toggle('pressed', isDown);
-  }
-  if (shiftToggleBtn) {
-    const shiftActive =
-      character.touchShiftToggle ||
-      character.keys.has('ShiftLeft') ||
-      character.keys.has('ShiftRight');
-    shiftToggleBtn.classList.toggle('toggled', shiftActive);
-  }
-}
-
-character.onKeyStateChange = syncKbdHighlights;
-
-const releasePointerById = (pointerId) => {
-  const entry = activePointers.get(pointerId);
-  if (!entry) return;
-  activePointers.delete(pointerId);
-  let stillHeld = false;
-  for (const v of activePointers.values()) {
-    if (v.code === entry.code) {
-      stillHeld = true;
-      break;
-    }
-  }
-  if (!stillHeld) {
-    character.releaseVirtualKey(entry.code);
-  }
-};
-
-const releaseAllVirtualKeys = () => {
-  if (activePointers.size === 0) return;
-  const codes = new Set();
-  for (const v of activePointers.values()) codes.add(v.code);
-  activePointers.clear();
-  for (const code of codes) {
-    character.releaseVirtualKey(code);
-  }
-};
-
-for (const btn of kbdButtons) {
-  const code = btn.dataset.key;
-
-  // Block iOS Safari long-press text selection & context menu
-  btn.addEventListener('contextmenu', (e) => e.preventDefault());
-  btn.addEventListener('selectstart', (e) => e.preventDefault());
-  btn.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-
-  btn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (code === 'KeyX' && cutscene.active) {
-      cutscene.stop(character);
-      return;
-    }
-    if (btn.setPointerCapture) {
-      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-    }
-    activePointers.set(e.pointerId, { code, btn, pointerType: e.pointerType });
-    character.pressVirtualKey(code);
-  });
-
-  const releasePointer = (e) => releasePointerById(e.pointerId);
-  btn.addEventListener('pointerup', releasePointer);
-  btn.addEventListener('pointercancel', releasePointer);
-  btn.addEventListener('lostpointercapture', releasePointer);
-}
-
-// Global safety releases (fixes iOS Safari dropped element pointerup after long-press)
-window.addEventListener('pointerup', (e) => releasePointerById(e.pointerId));
-window.addEventListener('pointercancel', (e) => releasePointerById(e.pointerId));
-window.addEventListener('touchend', (e) => {
-  if (e.touches.length === 0) releaseAllVirtualKeys();
-});
-window.addEventListener('touchcancel', (e) => {
-  if (e.touches.length === 0) releaseAllVirtualKeys();
-});
-window.addEventListener('blur', releaseAllVirtualKeys);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) releaseAllVirtualKeys();
-});
-
-if (shiftToggleBtn) {
-  shiftToggleBtn.addEventListener('contextmenu', (e) => e.preventDefault());
-  shiftToggleBtn.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-  shiftToggleBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    character.toggleTouchShift();
-  });
-}
 
 const btnPixelMode = document.getElementById('btn-pixel-mode');
 const btnProjMode = document.getElementById('btn-proj-mode');
@@ -314,15 +201,7 @@ btnShadingMode.addEventListener('click', () => {
   btnShadingMode.textContent = next === 'unlit' ? '🎨 シェードレス' : '✨ ソフト陰影';
 });
 
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyX' && cutscene.active) {
-    e.preventDefault();
-    cutscene.stop(character);
-  }
-});
-
 btnResetPos.addEventListener('click', () => {
-  if (cutscene.active) cutscene.stop(character);
   character.resetPosition();
 });
 
@@ -417,16 +296,12 @@ window.addEventListener('resize', () => {
 // --- Boot & Main Loop ---
 const clock = new THREE.Clock();
 let elapsed = 0;
-let prevOnGround = true;
-let prevCharY = 0;
 
 async function init() {
   try {
     await Promise.all([
       character.load(),
-      world.loadNewYearProps(),
-      props.load(),
-      cutscene.load(),
+      world.loadChristmasProps(),
     ]);
     document.getElementById('loading-overlay').classList.add('hidden');
     animate();
@@ -442,46 +317,23 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
-  if (!cutscene.active) {
-    const activeYaw = cameraMode === 'fixed' ? 0 : camYaw;
-    character.update(dt, activeYaw);
-    props.update(dt, elapsed, character);
-
-    // Trigger soft mochi platform "プルッ" jiggle on landing or jumping off!
-    if (!prevOnGround && character.onGround && character.pos.y > 0.2) {
-      world.triggerMochiJiggleAt(character.pos.x, character.pos.y, character.pos.z, 1.05);
-    } else if (prevOnGround && !character.onGround && prevCharY > 0.2 && character.vel.y > 2.0) {
-      world.triggerMochiJiggleAt(character.pos.x, prevCharY, character.pos.z, 0.72);
-    }
-    prevOnGround = character.onGround;
-    prevCharY = character.pos.y;
-  }
-  cutscene.update(dt, character);
+  const activeYaw = cameraMode === 'fixed' ? 0 : camYaw;
+  character.update(dt, activeYaw);
   world.update(dt, elapsed);
   dust.update(dt);
-  confetti.update(dt, elapsed);
-  flame.update(dt);
+  snow.update(dt, elapsed);
   updateCamera(dt);
 
   // Update HUD
   const hud = character.getHudInfo();
-  const propHud = props.getHudInfo();
-  stateDot.style.background = cutscene.active ? '#ff5e57' : hud.color;
-  stateLabel.textContent = cutscene.active ? 'MOCHITUKI!' : hud.label;
-  clipLabel.textContent = cutscene.active ? 'animation.mochituki' : hud.clip;
+  stateDot.style.background = hud.color;
+  stateLabel.textContent = hud.label;
+  clipLabel.textContent = hud.clip;
   speedChip.textContent = `Speed: ${hud.speed.toFixed(1)}`;
   jumpChip.textContent = `Jump: ${hud.jumpStage}/3`;
   groundChip.textContent = hud.onGround ? 'Ground' : 'Air';
-  if (carrotChip) {
-    const isMax = propHud.powerups >= propHud.totalPowerups;
-    carrotChip.textContent = isMax
-      ? `✨ ${propHud.powerups}/${propHud.totalPowerups} MAX!`
-      : `✨ ${propHud.powerups}/${propHud.totalPowerups}`;
-    carrotChip.classList.toggle('power-max', isMax);
-  }
 
-  const renderCam = cutscene.active ? perspCamera : activeCamera;
-  pixelPipeline.render(scene, renderCam);
+  pixelPipeline.render(scene, activeCamera);
 }
 
 init();

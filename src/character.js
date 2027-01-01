@@ -25,10 +25,6 @@ const STATE_META = {
   jump1: { label: 'JUMP 1', color: '#5fa8d3', clip: 'animation.jump_hop' },
   jump2: { label: 'JUMP 2', color: '#3b82f6', clip: 'animation.jump_hop_2' },
   jump3: { label: 'JUMP 3 ★', color: '#e07a5f', clip: 'animation.jump_big' },
-  sidestep: { label: 'SIDE STEP!!', color: '#f59e0b', clip: 'animation.side-step' },
-  disc_pickup: { label: 'PICK UP', color: '#ec4899', clip: 'animation.pickup' },
-  disc_aim: { label: 'AIM (A/D • Space • X)', color: '#ec4899', clip: 'animation.throw' },
-  disc_throw: { label: 'THROW !!', color: '#10b981', clip: 'animation.throw' },
 };
 
 export class CharacterController {
@@ -73,37 +69,11 @@ export class CharacterController {
     this.jumpComboWindow = 0;
     this.jumpBufferTimer = 0;
     this.spaceHeld = false;
-    this.jumpMultiplier = 1.0;
 
     // Roll state
     this.rollTimer = 0;
     this.rollDuration = 1.18; // blend out cleanly near recovery
     this.rollDir = new THREE.Vector3(0, 0, 1);
-
-    // Side-step Easter egg state (rapid A/D alternation while running: adadad = 6 taps / 3 round-trips)
-    this.runRecentTimer = 0;
-    this.lastCameraYaw = 0;
-    this.lastSideStepDir = 0; // -1 left, +1 right
-    this.lastSideStepTapTime = 0;
-    this.sideStepAltCount = 0;
-    this.sideStepTimer = 0;
-    this.sideStepTotalDuration = 3.0; // 3 full 1.0s cycles
-    this.sideStepLockDuration = 1.0;  // 1st cycle cannot be cancelled!
-    this.sideStepDustIndex = 0;
-
-    // Flying disc state
-    this.discActionTimer = 0;
-    this.discActionDuration = 1.0;
-    this.discPickupSpeed = 1.45;
-    this.discThrowSpeed = 1.15;
-    this.leftHandBone = null;
-    this.rightHandBone = null;
-    this._handTmpL = new THREE.Vector3();
-    this._handTmpR = new THREE.Vector3();
-
-    // Virtual touch Shift toggle & key-change listener
-    this.touchShiftToggle = false;
-    this.onKeyStateChange = null;
 
     // Procedural lean & squash-stretch
     this.curPitch = 0;
@@ -133,9 +103,9 @@ export class CharacterController {
     canvas.height = 64;
     const ctx = canvas.getContext('2d');
     const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-    grad.addColorStop(0, 'rgba(92, 68, 52, 0.30)');
-    grad.addColorStop(0.65, 'rgba(92, 68, 52, 0.13)');
-    grad.addColorStop(1, 'rgba(92, 68, 52, 0.0)');
+    grad.addColorStop(0, 'rgba(55, 62, 72, 0.38)');
+    grad.addColorStop(0.65, 'rgba(55, 62, 72, 0.16)');
+    grad.addColorStop(1, 'rgba(55, 62, 72, 0.0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 64);
 
@@ -149,232 +119,61 @@ export class CharacterController {
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.y = 0.015;
-    mesh.userData.skipNormalPass = true;
     return mesh;
   }
 
   _bindInput() {
+    const moveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-      if (e.code === 'Space') e.preventDefault();
-      if (!e.repeat) {
-        this.pressVirtualKey(e.code);
-      } else {
-        this.keys.add(e.code);
+
+      const code = e.code;
+      if (code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) {
+          this.jumpBufferTimer = 0.14;
+        }
+        this.spaceHeld = true;
       }
+
+      if (code === 'KeyX' && !e.repeat) {
+        this._tryStartRoll();
+      }
+
+      // Double-tap same direction -> Run!
+      if (moveKeys.includes(code) && !e.repeat) {
+        const now = performance.now() / 1000;
+        const prev = this.lastTapTime[code] || 0;
+        if (now - prev <= this.doubleTapWindow) {
+          this.runLatched = true;
+        }
+        this.lastTapTime[code] = now;
+      }
+
+      this.keys.add(code);
     });
 
     window.addEventListener('keyup', (e) => {
-      this.releaseVirtualKey(e.code);
+      const code = e.code;
+      if (code === 'Space') {
+        this.spaceHeld = false;
+      }
+      this.keys.delete(code);
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.spaceHeld = false;
       this.runLatched = false;
-      if (this.onKeyStateChange) this.onKeyStateChange();
     });
-  }
-
-  pressVirtualKey(code) {
-    const moveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
-    const wasDown = this.keys.has(code);
-    this.keys.add(code);
-
-    if (code === 'Space') {
-      if (!wasDown) {
-        if (this.state === 'disc_aim') {
-          this._startDiscThrow();
-        } else if (this.state !== 'disc_pickup' && this.state !== 'disc_throw') {
-          this.jumpBufferTimer = 0.14;
-        }
-      }
-      this.spaceHeld = true;
-    }
-
-    if (code === 'KeyX' && !wasDown) {
-      if (this.state === 'disc_aim') {
-        this._cancelDiscAim();
-      } else if (this.state !== 'disc_pickup' && this.state !== 'disc_throw') {
-        this._tryStartRoll();
-      }
-    }
-
-    // Detect rapid left/right alternation (adadad / dadada = 3 round-trips = 6 alternating presses) during run!
-    if (!wasDown && (code === 'KeyA' || code === 'ArrowLeft' || code === 'KeyD' || code === 'ArrowRight')) {
-      const dir = (code === 'KeyA' || code === 'ArrowLeft') ? -1 : 1;
-      if (this.onGround && this.runRecentTimer > 0 && this.state !== 'sidestep' && !this._isDiscState()) {
-        const now = performance.now() / 1000;
-        if (this.lastSideStepDir !== 0 && dir !== this.lastSideStepDir && now - this.lastSideStepTapTime <= 0.55) {
-          this.sideStepAltCount += 1;
-          // Keep the run window alive while actively wiggling A/D so braking doesn't drop the combo
-          this.runRecentTimer = Math.max(this.runRecentTimer, 0.75);
-        } else {
-          this.sideStepAltCount = 1;
-        }
-        this.lastSideStepDir = dir;
-        this.lastSideStepTapTime = now;
-
-        if (this.sideStepAltCount >= 6) {
-          this.sideStepAltCount = 0;
-          this.lastSideStepDir = 0;
-          this._startSideStep();
-        }
-      } else {
-        this.sideStepAltCount = 0;
-        this.lastSideStepDir = 0;
-      }
-    }
-
-    // Double-tap same direction -> Run!
-    if (moveKeys.includes(code) && !wasDown) {
-      const now = performance.now() / 1000;
-      const prev = this.lastTapTime[code] || 0;
-      if (now - prev <= this.doubleTapWindow) {
-        this.runLatched = true;
-      }
-      this.lastTapTime[code] = now;
-    }
-
-    if (this.onKeyStateChange) this.onKeyStateChange();
-  }
-
-  releaseVirtualKey(code) {
-    if (code === 'Space') {
-      this.spaceHeld = false;
-    }
-    this.keys.delete(code);
-    if (this.onKeyStateChange) this.onKeyStateChange();
-  }
-
-  toggleTouchShift() {
-    this.touchShiftToggle = !this.touchShiftToggle;
-    if (this.onKeyStateChange) this.onKeyStateChange();
-    return this.touchShiftToggle;
-  }
-
-  setJumpMultiplier(mult) {
-    this.jumpMultiplier = mult;
-  }
-
-  _isDiscState() {
-    return this.state === 'disc_pickup' || this.state === 'disc_aim' || this.state === 'disc_throw';
-  }
-
-  canStartDiscPickup() {
-    return (
-      this.onGround &&
-      (this.state === 'idle1' ||
-        this.state === 'idle2' ||
-        this.state === 'walk' ||
-        this.state === 'skip' ||
-        this.state === 'run')
-    );
-  }
-
-  startDiscPickup(discPos, archCenter) {
-    this.state = 'disc_pickup';
-    this.vel.set(0, 0, 0);
-    this.runLatched = false;
-    this.sameDirTimer = 0;
-    this.brakeTimer = 0;
-    this.rollTimer = 0;
-    this.idleTimer = 0;
-    this.discActionTimer = 0;
-
-    // Face the disc (or arch if almost on top of it)
-    const dx = discPos.x - this.pos.x;
-    const dz = discPos.z - this.pos.z;
-    if (dx * dx + dz * dz > 0.04) {
-      this.facingYaw = Math.atan2(dx, dz);
-    } else if (archCenter) {
-      this.facingYaw = Math.atan2(archCenter.x - this.pos.x, archCenter.z - this.pos.z);
-    }
-
-    const action = this.actions['animation.pickup'];
-    const clipDur = action ? action.getClip().duration : 1.667;
-    this.discActionDuration = clipDur / this.discPickupSpeed;
-    this._playClip('animation.pickup', 0.1, true, this.discPickupSpeed);
-  }
-
-  _enterDiscAim() {
-    this.state = 'disc_aim';
-    this.vel.set(0, 0, 0);
-    this.discActionTimer = 0;
-    // Hold the exact start pose of animation.throw (= end pose of animation.pickup)
-    const throwAction = this.actions['animation.throw'];
-    if (throwAction) {
-      this._playClip('animation.throw', 0.08, true, 0);
-      throwAction.time = 0;
-    }
-  }
-
-  _startDiscThrow() {
-    this.state = 'disc_throw';
-    this.vel.set(0, 0, 0);
-    this.discActionTimer = 0;
-    const action = this.actions['animation.throw'];
-    const clipDur = action ? action.getClip().duration : 1.0;
-    this.discActionDuration = clipDur / this.discThrowSpeed;
-    this._playClip('animation.throw', 0.04, true, this.discThrowSpeed);
-  }
-
-  _cancelDiscAim() {
-    this.state = 'idle1';
-    this.idleTimer = 0;
-    this._playClip('animation.idle1', 0.14, true, 1.0);
-  }
-
-  getDiscActionProgress() {
-    if (this.discActionDuration <= 0.001) return 0;
-    return THREE.MathUtils.clamp(this.discActionTimer / this.discActionDuration, 0, 1);
-  }
-
-  getDiscHoldWorldPosition(bothHands = true, out = new THREE.Vector3()) {
-    this.root.updateMatrixWorld(true);
-    const fwdX = Math.sin(this.facingYaw);
-    const fwdZ = Math.cos(this.facingYaw);
-
-    if (bothHands && this.leftHandBone && this.rightHandBone) {
-      this.leftHandBone.getWorldPosition(this._handTmpL);
-      this.rightHandBone.getWorldPosition(this._handTmpR);
-      out.copy(this._handTmpL).add(this._handTmpR).multiplyScalar(0.5);
-      out.x += fwdX * 0.18;
-      out.z += fwdZ * 0.18;
-      out.y -= 0.04;
-      return out;
-    }
-    if (this.rightHandBone) {
-      this.rightHandBone.getWorldPosition(out);
-      out.x += fwdX * 0.15;
-      out.z += fwdZ * 0.15;
-      return out;
-    }
-    return out.set(this.pos.x + fwdX * 0.5, this.pos.y + 1.0, this.pos.z + fwdZ * 0.5);
-  }
-
-  _startSideStep() {
-    this.state = 'sidestep';
-    this.sideStepTimer = 0;
-    this.sideStepDustIndex = 0;
-    this.brakeTimer = 0;
-    this.rollTimer = 0;
-    this.idleTimer = 0;
-    this.sameDirTimer = 0;
-    this.runLatched = false;
-    // Turn 90 degrees from left/right running so character faces straight toward the camera (front-on!)
-    this.facingYaw = this.lastCameraYaw;
-    this.vel.x *= 0.2;
-    this.vel.z *= 0.2;
-    this.dust.emitRingBurst(this.pos, 7, 1.9, 0.75);
-    this._playClip('animation.side-step', 0.08, true, 1.0);
   }
 
   async load() {
     const loader = new GLTFLoader();
     const [mainGltf, idleGltf] = await Promise.all([
       loader.loadAsync('./assets/character.glb'),
-      loader.loadAsync('./assets/character_idle2.glb'),
+      loader.loadAsync('./assets/character_idle.glb'),
     ]);
 
     const model = mainGltf.scene;
@@ -420,8 +219,6 @@ export class CharacterController {
     });
 
     this.leanPivot.add(model);
-    this.leftHandBone = model.getObjectByName('Left_Hand');
-    this.rightHandBone = model.getObjectByName('Right_Hand');
 
     // Merge animation clips from both GLB files
     this.mixer = new THREE.AnimationMixer(model);
@@ -439,16 +236,11 @@ export class CharacterController {
       'animation.jump_big',
       'animation.forward_roll',
       'animation.braking',
-      'animation.pickup',
-      'animation.throw',
     ]);
 
     const ikBakedIdleClips = new Set([
       'animation.idle1',
       'animation.idle2',
-      'animation.side-step',
-      'animation.pickup',
-      'animation.throw',
     ]);
 
     for (const rawClip of allClips) {
@@ -612,8 +404,7 @@ export class CharacterController {
 
   _tryStartRoll() {
     if (!this.onGround) return;
-    if (this.state === 'roll' || this._isDiscState()) return;
-    if (this.state === 'sidestep' && this.sideStepTimer < this.sideStepLockDuration) return;
+    if (this.state === 'roll') return;
 
     this.state = 'roll';
     this.rollTimer = 0;
@@ -649,7 +440,7 @@ export class CharacterController {
 
     const mults = [1.0, 1.0, 1.22, 1.50];
     const mult = mults[this.jumpStage] || 1.0;
-    this.vel.y = this.params.jumpForce * mult * this.jumpMultiplier;
+    this.vel.y = this.params.jumpForce * mult;
 
     // Slight forward pop on 2nd / 3rd jump
     const horizSpeed = Math.hypot(this.vel.x, this.vel.z);
@@ -680,20 +471,9 @@ export class CharacterController {
 
   update(dt, cameraYaw) {
     const safeDt = Math.min(dt, 0.05);
-    this.lastCameraYaw = cameraYaw;
     const inputDir = this._getDesiredInputVector(cameraYaw);
     const hasInput = inputDir.lengthSq() > 0.001;
-    const shiftHeld =
-      this.keys.has('ShiftLeft') ||
-      this.keys.has('ShiftRight') ||
-      this.touchShiftToggle;
-
-    // Track recent running window for side-step Easter egg
-    if (this.state === 'run') {
-      this.runRecentTimer = 0.55;
-    } else if (this.runRecentTimer > 0) {
-      this.runRecentTimer = Math.max(0, this.runRecentTimer - safeDt);
-    }
+    const shiftHeld = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
 
     // Timers
     if (this.jumpBufferTimer > 0) this.jumpBufferTimer -= safeDt;
@@ -717,10 +497,8 @@ export class CharacterController {
 
     const wantsRun = shiftHeld || this.runLatched;
 
-    const sideStepLocked = this.state === 'sidestep' && this.sideStepTimer < this.sideStepLockDuration;
-
     // Jump execution (with jump buffer + coyote time)
-    if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0 && !sideStepLocked && !this._isDiscState()) {
+    if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
       this._executeJump();
     }
 
@@ -738,53 +516,7 @@ export class CharacterController {
     let yawRate = 0;
 
     // --- State-specific horizontal velocity & transitions ---
-    if (this.state === 'disc_pickup') {
-      this.vel.x = 0;
-      this.vel.z = 0;
-      this.discActionTimer += safeDt;
-      if (this.discActionTimer >= this.discActionDuration) {
-        this._enterDiscAim();
-      }
-    } else if (this.state === 'disc_aim') {
-      this.vel.x = 0;
-      this.vel.z = 0;
-      this.discActionTimer += safeDt;
-      // Rotate facing direction with A / D (or Left / Right)
-      const turnRate = 2.0;
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) {
-        this.facingYaw += turnRate * safeDt;
-      }
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) {
-        this.facingYaw -= turnRate * safeDt;
-      }
-    } else if (this.state === 'disc_throw') {
-      this.vel.x = 0;
-      this.vel.z = 0;
-      this.discActionTimer += safeDt;
-      if (this.discActionTimer >= this.discActionDuration) {
-        this.state = 'idle1';
-        this.idleTimer = 0;
-        this._playClip('animation.idle1', 0.14, true, 1.0);
-      }
-    } else if (this.state === 'sidestep') {
-      this.sideStepTimer += safeDt;
-      this.vel.x = THREE.MathUtils.lerp(this.vel.x, 0, Math.min(1, safeDt * 12));
-      this.vel.z = THREE.MathUtils.lerp(this.vel.z, 0, Math.min(1, safeDt * 12));
-
-      // Emit little footstep puffs on each side-step land (0.25, 0.75, 1.25, ...)
-      const hopStep = Math.floor((this.sideStepTimer + 0.25) / 0.5);
-      if (hopStep > this.sideStepDustIndex) {
-        this.sideStepDustIndex = hopStep;
-        this.dust.emitStepPuff(this.pos, 0.62);
-      }
-
-      // 1st cycle (0..1.0s) is UNCANCELLABLE; after 1.0s movement can cancel, or finishes at 3.0s
-      if (this.sideStepTimer >= this.sideStepTotalDuration) {
-        this.state = hasInput ? (wantsRun ? 'run' : 'walk') : 'idle1';
-      } else if (this.sideStepTimer >= this.sideStepLockDuration && hasInput) {
-        this.state = wantsRun ? 'run' : 'walk';
-      }
-    } else if (this.state === 'roll') {
+    if (this.state === 'roll') {
       this.rollTimer += safeDt;
       // Smoothly decelerate forward roll burst
       const rollFactor = Math.max(0, 1 - this.rollTimer / this.rollDuration);
@@ -1047,11 +779,7 @@ export class CharacterController {
       case 'jump1':
       case 'jump2':
       case 'jump3':
-      case 'sidestep':
-      case 'disc_pickup':
-      case 'disc_aim':
-      case 'disc_throw':
-        // Driven by one-shot / explicit trigger calls
+        // Driven by one-shot trigger calls
         break;
     }
   }
